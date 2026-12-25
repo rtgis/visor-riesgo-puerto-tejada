@@ -108,6 +108,10 @@ dt{color:var(--txt3)}dd{font-weight:500;overflow-wrap:anywhere}
  #app.plegado{grid-template-rows:48px 1fr 0}
  header span,#coord{display:none}#panel{border-right:0;border-top:1px solid var(--bor)}#pliegue{display:none}
 }
+#loc{position:absolute;left:32px;bottom:56px;width:190px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35);z-index:1;font-size:12px}
+#loc b{display:block;padding:5px 8px;font-weight:600}
+#loc img{display:block;width:100%}
+@media(max-width:760px){#loc{display:none}}
 </style>
 </head>
 <body>
@@ -124,6 +128,7 @@ dt{color:var(--txt3)}dd{font-weight:500;overflow-wrap:anywhere}
   <button id="pliegue" aria-label="Ocultar o mostrar panel"><calcite-icon icon="chevron-left" scale="s"></calcite-icon></button>
   <div id="carga"><div class="giro"></div><span>Cargando mapa</span></div>
   <div class="ctrl" id="ctrl"></div><div class="flot" id="flot" hidden><div><span></span><button aria-label="Cerrar"><calcite-icon icon="x" scale="s"></calcite-icon></button></div><div></div></div>
+  <div id="loc" hidden><b>Ubicación en el municipio</b><img alt="Mapa del municipio con el predio señalado"></div>
   <div id="coord">Pase el cursor sobre el mapa</div>
  </main>
 </div>
@@ -164,7 +169,7 @@ const CFG={
   {id:'ave',capa:'m_at',url:ESC+11,campo:'AME_AT_RA',nombre:'Avenida torrencial'},
   {id:'mm', capa:'m_mm',url:ESC+13,campo:'AME_MM_RA',nombre:'Movimiento en masa'}],
  orientacion:{ // Textos por validar con la Secretaría de Planeación
-  1:'Parte del predio está en amenaza alta. Antes de otorgar el permiso, Planeación debe definir si se requiere un estudio de detalle.',
+  1:'El predio está total o parcialmente en amenaza alta. Antes de otorgar el permiso, Planeación debe definir si se requiere un estudio de detalle.',
   2:'El nivel más alto que toca el predio es medio. Planeación debe verificar si aplican condiciones para el permiso.',
   3:'El predio está en amenaza baja según la fuente consultada.',
   0:'El predio está fuera de la zonificación de la CRC. No equivale a ausencia de amenaza: solicite concepto técnico.'}
@@ -482,7 +487,7 @@ async function analizar(p,varios,yo){
  const peor=con_.sort((a,b)=>a.max-b.max||b.pct[b.max]-a.pct[a.max])[0]||null;
  const incompleto=am.some(a=>a.error);
  sel={cod,ant:p.a.CODIGO_ANTERIOR,tipo:p.tipo,n,pol,cen,area,varios,am,cons,conFallo:p.tipo==='Urbano'&&con===null,placa,ver,est,n11,n20,acu,eve,pga,col,rio,pAfe,afe:pAfe*area/100,peor,max:peor?peor.max:0,incompleto,activa:(peor||am[0]).id,fecha:new Date()};
- pintar();activar(sel.activa);
+ pintar();activar(sel.activa);verLoc(sel);
  if(!view.interacting&&view.extent.width>pol.extent.width*1.6*3&&view.extent.height>pol.extent.height*1.6*1.5)encuadrar(pol); // por si el cálculo interrumpió el acercamiento
 }
 async function pgaDe(c){
@@ -510,8 +515,8 @@ function activar(id){
  dibujar(sel.pol,sel.am.find(a=>a.id===id));
  document.querySelectorAll('.ame').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===id));
 }
-const esperando=t=>{$('#pie').hidden=true;$('#res').innerHTML=`<div class="vacio" style="display:flex;gap:10px;align-items:center"><div class="giro"></div>${esc(t)}</div>`};
-function inicio(t){sel=null;marca?.removeAll();$('#pie').hidden=true;$('#res').innerHTML=`<div class="vacio"><calcite-icon icon="cursor-click" scale="l"></calcite-icon><h2>${t?'Sin predio':'Seleccione un predio'}</h2>${esc(t||'Haga clic en el mapa o busque el número predial, el código anterior o la placa.')}</div>`}
+const esperando=t=>{$('#loc').hidden=true;$('#pie').hidden=true;$('#res').innerHTML=`<div class="vacio" style="display:flex;gap:10px;align-items:center"><div class="giro"></div>${esc(t)}</div>`};
+function inicio(t){$('#loc').hidden=true;sel=null;marca?.removeAll();$('#pie').hidden=true;$('#res').innerHTML=`<div class="vacio"><calcite-icon icon="cursor-click" scale="l"></calcite-icon><h2>${t?'Sin predio':'Seleccione un predio'}</h2>${esc(t||'Haga clic en el mapa o busque el número predial, el código anterior o la placa.')}</div>`}
 function fallo(e){console.error(e);inicio('No se pudo consultar el catastro del IGAC. Intente de nuevo en unos segundos.')}
 const titulo=s=>s.incompleto&&!s.max?'Consulta incompleta':s.max?`Amenaza ${NIV[s.max].n.toLowerCase()} por ${s.peor.nombre.toLowerCase()}`:'Sin zonificación';
 const guia=s=>s.incompleto?'Una o más capas de la CRC no respondieron. Repita la consulta antes de usar este resultado.':CFG.orientacion[s.max]+(s.max&&s.am.some(a=>a.pct[0])?' Una parte del predio no tiene zonificación.':'');
@@ -549,6 +554,35 @@ function pintar(){
 }
 $('#res').onclick=e=>{const b=e.target.closest('.ame[data-id]');if(b)activar(b.dataset.id);const c=e.target.closest('[data-c]');if(c){q.value=c.dataset.c;$('#qx').hidden=false;porCodigo(c.dataset.c)}};
 $('#limpiar').onclick=()=>{turno++;inicio();q.value='';$('#qx').hidden=true};
+
+/* ---- Mapa de localización: municipio completo con el predio señalado ---- */
+let baseP;
+const baseLoc=()=>baseP??=(async()=>{
+ const L=U+'4_Limites_Territoriales/FeatureServer/',g={returnGeometry:'true',outSR:'102100',maxAllowableOffset:15};
+ const [m,c,r]=await Promise.all([consulta(L+1,{...g,where:"ID_ESPACIA='19573'"}),consulta(L+2,{...g,geometry:'-76.417,3.232',geometryType:'esriGeometryPoint',inSR:'4326',spatialRel:'esriSpatialRelIntersects'}).catch(()=>null),rios().catch(()=>[])]);
+ if(!m.features.length)throw new Error('Sin límite municipal');
+ return{m:m.features[0].geometry.rings,c:c?.features[0]?.geometry.rings||[],r};
+})().catch(e=>{baseP=null;throw e});
+async function localizador(s,W,H){
+ const b=await baseLoc(),k=W/190,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+ let e=[1/0,1/0,-1/0,-1/0];for(const r of [...b.m,...s.pol.rings])for(const p of r)e=[Math.min(e[0],p[0]),Math.min(e[1],p[1]),Math.max(e[2],p[0]),Math.max(e[3],p[1])];
+ const z=Math.min(W/(e[2]-e[0]),H/(e[3]-e[1]))*.86,cx=(e[0]+e[2])/2,cy=(e[1]+e[3])/2,P=(X,Y)=>[W/2+(X-cx)*z,H/2-(Y-cy)*z];
+ const cam=l=>{x.beginPath();for(const r of l){r.forEach((p,i)=>x[i?'lineTo':'moveTo'](...P(p[0],p[1])));x.closePath()}};
+ x.fillStyle='#fff';x.fillRect(0,0,W,H);
+ cam(b.m);x.fillStyle='#ececec';x.fill('evenodd');
+ cam(b.c);x.fillStyle='#b4b4b4';x.fill('evenodd');
+ x.strokeStyle='#6fa8d6';x.lineWidth=1.3*k;for(const l of b.r){x.beginPath();for(let i=0;i<l.v.length;i+=2)x[i?'lineTo':'moveTo'](...P(l.v[i],l.v[i+1]));x.stroke()}
+ cam(b.m);x.strokeStyle='#222';x.lineWidth=1.5*k;x.stroke();
+ cam(s.pol.rings);x.fillStyle='#d73027';x.fill('evenodd');x.strokeStyle='#d73027';x.lineWidth=k;x.stroke();
+ // Recuadro y guías: el lote suele ser demasiado pequeño para verse a esta escala
+ const q=s.pol.extent,[px,py]=P((q.xmin+q.xmax)/2,(q.ymin+q.ymax)/2),h=Math.max(7*k,q.width*z/2+4*k,q.height*z/2+4*k);
+ x.strokeStyle='#d73027';x.lineWidth=1.8*k;x.strokeRect(px-h,py-h,2*h,2*h);x.lineWidth=.8*k;x.beginPath();x.moveTo(0,py);x.lineTo(px-h,py);x.moveTo(px+h,py);x.lineTo(W,py);x.moveTo(px,0);x.lineTo(px,py-h);x.moveTo(px,py+h);x.lineTo(px,H);x.stroke();
+ // Norte y escala
+ x.fillStyle='#222';x.font=`bold ${10*k}px Arial`;x.textAlign='center';x.beginPath();x.moveTo(12*k,6*k);x.lineTo(16*k,17*k);x.lineTo(12*k,14*k);x.lineTo(8*k,17*k);x.fill();x.fillText('N',12*k,27*k);
+ const km=5000*z/Math.cos(s.pol.centroid.latitude*Math.PI/180);x.fillRect(6*k,H-8*k,km,2*k);x.font=`${8.5*k}px Arial`;x.textAlign='left';x.fillText('5 km',6*k,H-11*k);
+ return c.toDataURL('image/jpeg',.92);
+}
+async function verLoc(s){try{const u=await localizador(s,380,330);if(sel===s){$('#loc img').src=u;$('#loc').hidden=false}}catch(e){console.warn('Sin mapa de localización',e)}}
 
 /* ---- 4.7 Reporte PDF ---- */
 function croquis(s,a){ // plano del predio con las zonas ya recortadas
@@ -623,9 +657,16 @@ async function armarPDF(s,t={}){
  fuente(9.5,0);const g=d.splitTextToSize(guia(s),An-8);d.setFillColor(238);d.rect(L,y-1,An,8.5+g.length*4.2,'F');fuente(11,1);d.text(titulo(s),L+4,y+4);fuente(9.5,0);d.text(g,L+4,y+8.8);y+=10.5+g.length*4.2;
  // Lo que va debajo del mapa se mide antes, para que el mapa tome el espacio que sobra
  fuente(8.5,0);const nota=[['Precisión del límite',textoBorde(s)],['Río más cercano',textoRio(s)+(s.rio?'. Distancia al eje del cauce; la ronda hídrica la define la CRC.':'')],['Lo que falta',FALTA]].map(([a,b])=>[a,d.splitTextToSize(b,An-40)]);
- const alto=6.5+s.am.length*5.6+3+nota.reduce((n,z)=>n+z[1].length*3.8+1.6,0)+11+31,mh=Math.max(40,Math.min(110,262-y-alto-5));
- try{const im=await captura(s,1500,Math.round(1500*mh/An));d.addImage(im.dataUrl,'JPEG',L,y,An,mh);d.setDrawColor(120);d.rect(L,y,An,mh);fuente(7.5,0,90);d.text(`Línea gruesa: predio. Discontinua: colindantes, con su número de terreno. Capa: amenaza por ${s.am.find(a=>a.id===s.activa).nombre.toLowerCase()} (rojo alta, amarillo media, verde baja).`,L,y+mh+3.3)}catch(e){console.warn('Sin captura',e)}
- y+=mh+9;
+ const alto=6.5+s.am.length*5.6+3+nota.reduce((n,z)=>n+z[1].length*3.8+1.6,0)+11+31,mh=Math.max(40,Math.min(110,262-y-alto-5)),cl=46,mw=An-cl-3,lx=L+mw+3,lh=Math.min(40,mh-26);
+ try{const im=await captura(s,1300,Math.round(1300*mh/mw));d.addImage(im.dataUrl,'JPEG',L,y,mw,mh)}catch(e){console.warn('Sin captura',e)}
+ d.setDrawColor(120);d.setLineWidth(.2);d.rect(L,y,mw,mh);
+ // Columna derecha: localización en el municipio y convenciones
+ try{d.addImage(await localizador(s,690,Math.round(690*lh/cl)),'JPEG',lx,y,cl,lh)}catch(e){fuente(8,0,90);d.text('Localización no disponible',lx+2,y+6)}
+ d.setDrawColor(120);d.rect(lx,y,cl,lh);fuente(7.5,0,70);d.text('Ubicación en Puerto Tejada',lx,y+lh+3.2);
+ {let v=y+lh+7.6;d.setLineWidth(.7);d.setDrawColor(0,200,200);d.rect(lx,v-2.2,4,2.6);fuente(7.5,0,30);d.text('Predio consultado',lx+5.5,v);
+ v+=3.7;d.setLineWidth(.3);d.setDrawColor(50);d.setLineDashPattern([.8,.6],0);d.rect(lx,v-2.2,4,2.6);d.setLineDashPattern([],0);d.text('Colindante y su terreno',lx+5.5,v);
+ v+=3.7;fuente(7.5,1,30);d.text(s.am.find(a=>a.id===s.activa).nombre,lx,v);let w=lx;v+=3.7;for(const n of [1,2,3]){d.setFillColor(...NIV[n].c);d.setDrawColor(120);d.setLineWidth(.2);d.rect(w,v-2.4,3.2,2.8,'FD');fuente(7.5,0,30);d.text(NIV[n].n,w+4.2,v);w+=15}}
+ y+=mh+7;
  const cols=[L+1,L+62,L+92,L+122,L+152];d.setFillColor(225);d.rect(L,y-4,An,5.8,'F');fuente(8.5,1);['Amenaza (CRC), % del predio','Alta','Media','Baja','Sin información'].forEach((t,i)=>d.text(t,cols[i],y));y+=5.8;
  for(const a of s.am){fuente(9,1);d.text(a.nombre,cols[0],y);if(a.error){fuente(9,0);d.text('La capa no respondió',cols[1],y)}else[1,2,3,0].forEach((n,i)=>{fuente(9,a.pct[n]>0);d.text(a.pct[n]?pct(a.pct[n]):'0 %',cols[i+1],y)});d.setDrawColor(200);d.line(L,y+1.6,R,y+1.6);y+=5.6}
  y+=2;for(const [a,b] of nota){fuente(8.5,1);d.text(a,L,y);fuente(8.5,0);d.text(b,L+40,y);y+=b.length*3.8+1.6}
