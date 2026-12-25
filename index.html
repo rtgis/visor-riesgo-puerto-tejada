@@ -460,7 +460,7 @@ async function analizar(p,varios,yo){
   p.tipo==='Urbano'?seguro(consulta('https://ags.esri.co/arcgis/rest/services/LivingAtlas/Estrato_predominante_por_manzana_2018/MapServer/0',{...pg,outFields:'ESTRATO_PREDOMINANTE'},12000),r=>r.features[0]?.attributes.ESTRATO_PREDOMINANTE||'Sin dato'):null,
   hay(D+22),hay(D+24),
   seguro(consulta(A+'Vulnerabilidad_Acuífero_Norte/FeatureServer/0',{...pg,outFields:'Nivel_de_v'},12000),r=>[...new Set(r.features.map(f=>f.attributes.Nivel_de_v))].join(', ')||'Sin dato'),
-  seguro(consulta(A+'Registro_de_Eventos/FeatureServer/0',{...pg,distance:CFG.radioEventos,units:'esriSRUnit_Meter',outFields:'eventos'},12000),r=>r.features.length?`${r.features.length} (${[...new Set(r.features.map(f=>f.attributes.eventos.replace('Inundacion','Inundación')))].join(', ')})`:'Ninguno'),
+  seguro(consulta(A+'Registro_de_Eventos/FeatureServer/0',{...pg,geometry:js(GE.geodesicBuffer(pol,CFG.radioEventos,'meters')),outFields:'eventos'},12000),r=>r.features.length?`${r.features.length} (${[...new Set(r.features.map(f=>f.attributes.eventos.replace('Inundacion','Inundación')))].join(', ')})`:'Ninguno'),
   pgaDe(cen),vecinos(pol,cod).catch(()=>null),rios().then(l=>distancia(pol,l)).catch(()=>null)]);
  if(yo!==turno)return;
  let cons=null;
