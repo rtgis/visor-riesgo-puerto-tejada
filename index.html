@@ -444,11 +444,12 @@ const rios=()=>riosP??=(async()=>{
  return w.map(({n,p})=>{const v=[],b=[1/0,1/0,-1/0,-1/0];for(const q of p){const[x,y]=WMU.lngLatToXY(q[0],q[1]);v.push(x,y);b[0]=Math.min(b[0],x);b[1]=Math.min(b[1],y);b[2]=Math.max(b[2],x);b[3]=Math.max(b[3],y)}return{n,v,b}});
 })();
 const seguro=(p,f)=>p.then(f).catch(()=>'Servicio no disponible');
+const encuadrar=g=>view.goTo({target:g.extent.clone().expand(1.6)},{animate:false}).catch(()=>{});
 async function analizar(p,varios,yo){
  const pol=GE.simplify(p.g)||p.g,cod=p.a.CODIGO,n=leeNPN(cod),cen=pol.centroid;
  esperando('Calculando la afectación');
  dibujar(pol,null);
- view.goTo({target:pol.extent.clone().expand(1.45)},{duration:600}).catch(()=>{});
+ encuadrar(pol);
  const area=Math.abs(GE.geodesicArea(pol,'square-meters'));
  const am=await Promise.all(CFG.amenazas.map(async a=>{try{return{...a,...cruzar(await zonas(a),pol)}}catch{return{...a,error:true,max:0,pct:{1:0,2:0,3:0,0:0},partes:{},anillos:{}}}}));
  const pt={geometry:JSON.stringify({x:cen.x,y:cen.y,spatialReference:{wkid:102100}}),geometryType:'esriGeometryPoint',inSR:GR},pg={geometry:js(pol),geometryType:'esriGeometryPolygon',inSR:GR,spatialRel:'esriSpatialRelIntersects'};
@@ -482,6 +483,7 @@ async function analizar(p,varios,yo){
  const incompleto=am.some(a=>a.error);
  sel={cod,ant:p.a.CODIGO_ANTERIOR,tipo:p.tipo,n,pol,cen,area,varios,am,cons,conFallo:p.tipo==='Urbano'&&con===null,placa,ver,est,n11,n20,acu,eve,pga,col,rio,pAfe,afe:pAfe*area/100,peor,max:peor?peor.max:0,incompleto,activa:(peor||am[0]).id,fecha:new Date()};
  pintar();activar(sel.activa);
+ if(!view.interacting&&view.extent.width>pol.extent.width*1.6*3&&view.extent.height>pol.extent.height*1.6*1.5)encuadrar(pol); // por si el cálculo interrumpió el acercamiento
 }
 async function pgaDe(c){
  const g=WMU.webMercatorToGeographic(c),t=.01,k=new AbortController(),h=setTimeout(()=>k.abort(),9000);
