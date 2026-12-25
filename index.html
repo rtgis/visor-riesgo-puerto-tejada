@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="es" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gestión del Riesgo - Puerto Tejada</title>
+<!-- jsPDF va ANTES del SDK de ArcGIS: el cargador AMD del SDK choca con librerías UMD cargadas después -->
+<script src="config.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="https://js.arcgis.com/4.32/esri/themes/light/main.css">
+<script type="module" src="https://js.arcgis.com/calcite-components/3.0.3/calcite.esm.js"></script>
+<link rel="stylesheet" href="https://js.arcgis.com/calcite-components/3.0.3/calcite.css">
+<script src="https://js.arcgis.com/4.32/"></script>
+<style>
+:root{--pri:#007ac2;--pri-osc:#00619b;--txt:#151515;--txt2:#4a4a4a;--txt3:#6a6a6a;--bor:#dfdfdf;--fon:#f3f3f3;--alta:#d73027;--media:#fee064;--baja:#78be6e;--nada:#cacaca}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font-family:"Avenir Next","Avenir Next World","Avenir","Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--txt);font-size:14px;line-height:1.4}
+#app{height:100%;display:grid;grid-template:52px 1fr/384px 1fr;grid-template-areas:"cab cab" "pan map"}
+#app.plegado{grid-template-columns:0 1fr}
+header{grid-area:cab;background:#fff;border-bottom:1px solid var(--bor);display:flex;align-items:center;gap:12px;padding:0 16px;z-index:5}
+header calcite-icon{color:var(--pri)}
+header h1{font-size:17px;font-weight:600;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header span{color:var(--txt3);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#panel{grid-area:pan;background:#fff;border-right:1px solid var(--bor);display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
+#mapa{grid-area:map;position:relative;min-width:0;min-height:0}
+#vista{position:absolute;inset:0}
+#pliegue{position:absolute;left:0;top:50%;transform:translateY(-50%);width:20px;height:56px;border:1px solid var(--bor);border-left:0;background:#fff;border-radius:0 4px 4px 0;cursor:pointer;z-index:3;padding:0;display:grid;place-items:center;color:var(--txt2)}
+.busca{padding:12px 16px;border-bottom:1px solid var(--bor);position:relative}
+.busca label{display:block;font-weight:500;margin-bottom:6px}
+.caja{display:flex;align-items:center;border:1px solid #949494;height:36px;background:#fff}
+.caja:focus-within{outline:2px solid var(--pri);outline-offset:1px}
+.caja calcite-icon{margin:0 8px;color:var(--txt3)}
+.caja input{flex:1;min-width:0;border:0;outline:0;font:inherit;height:100%;background:none;color:inherit}
+.caja button{border:0;background:none;cursor:pointer;height:100%;padding:0 4px;color:var(--txt3)}
+#sug{position:absolute;left:16px;right:16px;top:74px;background:#fff;border:1px solid var(--bor);box-shadow:0 4px 12px rgba(0,0,0,.18);z-index:10;max-height:300px;overflow:auto}
+#sug button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--bor);background:#fff;padding:8px 12px;font:inherit;cursor:pointer;overflow-wrap:anywhere}
+#sug button:hover,#sug button:focus{background:var(--fon)}
+#sug small{color:var(--txt3);display:block}
+#sug p{margin:0;padding:10px 12px;color:var(--txt3)}
+#res{flex:1;overflow:auto;padding:0 16px 16px}
+#pie{border-top:1px solid var(--bor);padding:12px 16px;display:flex;gap:8px}
+.bt{flex:1;height:38px;border:1px solid var(--pri);background:var(--pri);color:#fff;font:inherit;font-weight:500;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+.bt:hover{background:var(--pri-osc)}
+.bt.sec{background:#fff;color:var(--pri);flex:0 0 96px}
+.bt.sec:hover{background:var(--fon)}
+.bt:disabled{opacity:.5;cursor:default}
+button:focus-visible{outline:2px solid var(--pri);outline-offset:1px}
+.areas{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.areas div{border:1px solid var(--bor);padding:8px 10px}
+.areas small{display:block;color:var(--txt3);font-size:12px}
+.areas b{font-size:16px;font-variant-numeric:tabular-nums}
+.col{width:100%;border-collapse:collapse;font-size:12px}
+.col th{text-align:left;color:var(--txt3);font-weight:500}
+.col td,.col th{padding:5px 6px 5px 0;border-bottom:1px solid var(--bor)}
+.col td:last-child,.col th:last-child{text-align:right;padding-right:0;white-space:nowrap}
+.col button{border:0;background:none;color:var(--pri);font:inherit;padding:0;cursor:pointer;text-align:left;overflow-wrap:anywhere}
+dialog{border:0;padding:0;width:420px;max-width:calc(100% - 24px);box-shadow:0 4px 24px rgba(0,0,0,.35);color:var(--txt);font:inherit}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog header{border-bottom:1px solid var(--bor);padding:12px 16px;font-weight:600;font-size:16px}
+dialog form>div{padding:14px 16px;display:grid;gap:12px}
+dialog label{display:grid;gap:4px;font-weight:500}
+dialog input[type=text],dialog select{height:36px;border:1px solid #949494;padding:0 10px;font:inherit;background:#fff;color:inherit;width:100%}
+dialog fieldset{border:0;padding:0;margin:0;display:grid;gap:6px}dialog legend{font-weight:500;margin-bottom:4px;padding:0}
+dialog fieldset label{display:flex;gap:8px;align-items:center;font-weight:400}
+dialog small{color:var(--txt3);font-weight:400}
+.vacio{padding:32px 8px;color:var(--txt2)}
+.vacio calcite-icon{color:var(--pri);margin-bottom:8px}
+.vacio h2{font-size:16px;margin:0 0 6px}
+h3{font-size:14px;font-weight:600;margin:20px 0 8px}
+.npn{font-size:15px;font-weight:600;overflow-wrap:anywhere;margin:16px 0 2px}
+.sub{color:var(--txt3);font-size:13px}
+.aviso{margin-top:12px;padding:10px 12px;background:var(--fon);border-top:3px solid var(--nada)}
+.aviso b{display:block;margin-bottom:2px}
+.aviso.n1{border-color:var(--alta)}.aviso.n2{border-color:#d9b400}.aviso.n3{border-color:var(--baja)}
+dl{display:grid;grid-template-columns:138px 1fr;margin:0}
+dt,dd{padding:6px 0;margin:0;border-bottom:1px solid var(--bor)}
+dt{color:var(--txt3)}dd{font-weight:500;overflow-wrap:anywhere}
+.ame{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:#fff;border:1px solid var(--bor);padding:10px 12px;margin-bottom:8px;cursor:pointer}
+.ame:hover{border-color:#949494}
+.ame[aria-pressed=true]{border-color:var(--pri);box-shadow:inset 0 0 0 1px var(--pri)}
+.ame .t{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+.barra{display:flex;height:12px;margin:8px 0;background:var(--nada)}
+.barra i{display:block;height:100%}
+.niv{display:grid;grid-template-columns:14px 1fr auto 60px;gap:2px 8px;align-items:center;font-variant-numeric:tabular-nums;font-size:13px}
+.niv i{width:12px;height:12px;border:1px solid rgba(0,0,0,.25)}
+.niv span:nth-child(4n+3),.niv span:nth-child(4n){text-align:right}
+.nota{font-size:12px;color:var(--txt3);margin-top:12px}
+.ctrl{position:absolute;top:12px;right:12px;display:flex;gap:8px;z-index:2}
+.ctrl button{width:36px;height:36px;border:0;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer;display:grid;place-items:center;color:var(--txt2)}
+.ctrl button:hover{color:var(--pri)}
+.ctrl button[aria-expanded=true]{background:var(--pri);color:#fff}
+.flot{position:absolute;top:58px;right:12px;width:320px;max-width:calc(100% - 24px);max-height:calc(100% - 110px);background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.3);z-index:2;display:flex;flex-direction:column}
+.flot[hidden],[hidden]{display:none!important}
+.flot>div:first-child{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-bottom:1px solid var(--bor);font-weight:600}
+.flot>div:first-child button{border:0;background:none;cursor:pointer;color:var(--txt2);padding:4px;display:grid}
+.flot>div:last-child{overflow:auto;min-height:0}
+.flot .esri-widget{box-shadow:none;width:100%!important;max-height:none}
+.txt{padding:12px}.txt p{margin:0 0 10px}.txt ul{margin:0 0 10px;padding-left:18px}
+.seg{display:flex;padding:12px;gap:8px}
+#coord{position:absolute;left:50%;transform:translateX(-50%);bottom:22px;background:rgba(255,255,255,.92);padding:3px 10px;font-size:12px;font-variant-numeric:tabular-nums;z-index:1;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+#carga{position:absolute;top:12px;left:32px;z-index:2;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35);padding:8px 12px;font-size:13px;display:flex;gap:8px;align-items:center;max-width:calc(100% - 260px)}
+.giro{width:14px;height:14px;border:2px solid var(--bor);border-top-color:var(--pri);border-radius:50%;animation:g 1s linear infinite;flex:none}
+@keyframes g{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.giro{animation:none}}
+@media(max-width:760px){
+ #app,#app.plegado{grid-template:48px 1fr minmax(0,46%)/1fr;grid-template-areas:"cab" "map" "pan"}
+ #app.plegado{grid-template-rows:48px 1fr 0}
+ header span,#coord{display:none}#panel{border-right:0;border-top:1px solid var(--bor)}#pliegue{display:none}
+}
+</style>
+</head>
+<body>
+<div id="app">
+ <header><calcite-icon icon="exclamation-mark-triangle" scale="m"></calcite-icon><h1>Gestión del Riesgo de Puerto Tejada</h1><span>Consulta de afectaciones por predio. Versión demostrativa</span></header>
+ <aside id="panel" aria-label="Consulta predial">
+  <div class="busca"><label for="q">Buscar predio</label>
+   <div class="caja"><calcite-icon icon="search" scale="s"></calcite-icon><input id="q" autocomplete="off" placeholder="Número predial o placa (26-77)"><button id="qx" aria-label="Borrar búsqueda" hidden><calcite-icon icon="x" scale="s"></calcite-icon></button></div>
+   <div id="sug" hidden></div></div>
+  <div id="res" aria-live="polite"></div>
+  <div id="pie" hidden><button class="bt" id="pdf"><calcite-icon icon="file-pdf" scale="s"></calcite-icon><span>Generar reporte</span></button><button class="bt sec" id="limpiar">Limpiar</button></div>
+ </aside>
+ <main id="mapa"><div id="vista"></div>
+  <button id="pliegue" aria-label="Ocultar o mostrar panel"><calcite-icon icon="chevron-left" scale="s"></calcite-icon></button>
+  <div id="carga"><div class="giro"></div><span>Cargando mapa</span></div>
+  <div class="ctrl" id="ctrl"></div><div class="flot" id="flot" hidden><div><span></span><button aria-label="Cerrar"><calcite-icon icon="x" scale="s"></calcite-icon></button></div><div></div></div>
+  <div id="coord">Pase el cursor sobre el mapa</div>
+ </main>
+</div>
+<dialog id="dlg"><form method="dialog"><header>Datos del reporte</header><div>
+ <label>Número de radicado<input type="text" id="f_rad" maxlength="40" autocomplete="off"></label>
+ <label>Tipo de permiso<select id="f_per"></select></label>
+ <label>Funcionario que consulta<input type="text" id="f_fun" maxlength="80" autocomplete="off"></label>
+ <fieldset id="f_con"><legend>Conclusión del funcionario</legend></fieldset>
+ <small>Todo es opcional. No escriba el nombre ni la cédula del solicitante.</small></div>
+ <div style="grid-template-columns:96px 1fr;border-top:1px solid var(--bor)"><button class="bt sec" value="no" style="width:100%">Cancelar</button><button class="bt" value="si" id="f_ok">Generar PDF</button></div></form></dialog>
+<script>
+/* ===================== 1. CONFIGURACIÓN ===================== */
+const A='https://services1.arcgis.com/EuINl7edpiWRTtfn/arcgis/rest/services/',
+      I='https://services2.arcgis.com/RVvWzU3lgJISqdke/arcgis/rest/services/',
+      U='https://services2.arcgis.com/YVLx8xYoDXKccDfJ/arcgis/rest/services/',
+      D='https://visualizador.ideam.gov.co/gisserver/rest/services/Amenaza_Ambiental/MapServer/',
+      CAT=I+'CATASTRO_PUBLICO_31082026/FeatureServer/', ESC=A+'Escenarios_Rural/FeatureServer/';
+const CFG={
+ // Si este web map es público, el visor lo usa como base. Si no, usa la copia de capas definida abajo.
+ webmap:'2a9275c1e88841ceb70b1caa7f8e2f36',
+ mpio:"codigo_municipio='19573'", prefijo:'19573',
+ centro:[-76.42,3.245], zoom:12,
+ extension:{xmin:-8512500,ymin:352000,xmax:-8494000,ymax:368500,spatialReference:{wkid:102100}},
+ tolerancia:0.2,   // metros: precisión con que se descarga la amenaza
+ ruido:0.1,        // % mínimo para contar una zona (evita astillas del borde)
+ radioEventos:500, // metros
+ maxColindantes:40,
+ margen:25, // metros: si un nivel mayor queda a esta distancia o menos, el predio se marca "en borde". Valor de trabajo, por validar
+ url:'https://rtgis.github.io/visor-riesgo-puerto-tejada/', // a donde apunta el QR
+ rios:['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'],
+ permisos:['Licencia de construcción','Licencia de urbanización o parcelación','Subdivisión','Reconocimiento de edificación','Concepto de uso del suelo','Otro'],
+ conceptos:['Procede','Procede con condiciones','Requiere estudio de detalle','Requiere visita técnica'],
+ escudo:[window.VISOR_CONFIG?.escudo||'escudo.png','https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8b/Escudo_de_Puerto_Tejada_-_Cauca.svg/500px-Escudo_de_Puerto_Tejada_-_Cauca.svg.png'],
+ firma:{nombre:'Luis Pepito',cargo:'Secretario de Gestión del Riesgo'}, // ficticia
+ riesgoMunicipal:'Medio', vulnMunicipal:'Media',
+ amenazas:[
+  {id:'inu',capa:'m_in',url:ESC+12,campo:'AME_INU_RA',nombre:'Inundación'},
+  {id:'ave',capa:'m_at',url:ESC+11,campo:'AME_AT_RA',nombre:'Avenida torrencial'},
+  {id:'mm', capa:'m_mm',url:ESC+13,campo:'AME_MM_RA',nombre:'Movimiento en masa'}],
+ orientacion:{ // Textos por validar con la Secretaría de Planeación
+  1:'Parte del predio está en amenaza alta. Antes de otorgar el permiso, Planeación debe definir si se requiere un estudio de detalle.',
+  2:'El nivel más alto que toca el predio es medio. Planeación debe verificar si aplican condiciones para el permiso.',
+  3:'El predio está en amenaza baja según la fuente consultada.',
+  0:'El predio está fuera de la zonificación de la CRC. No equivale a ausencia de amenaza: solicite concepto técnico.'}
+};
+const NIV={1:{n:'Alta',c:[215,48,39]},2:{n:'Media',c:[254,224,100]},3:{n:'Baja',c:[120,190,110]},0:{n:'Sin información',c:[202,202,202]}};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=(v,d=0)=>Number(v).toLocaleString('es-CO',{minimumFractionDigits:d,maximumFractionDigits:d});
+const pct=v=>v>0&&v<1?'<1 %':v>99&&v<99.95?'>99 %':num(v)+' %'; // sin decimales: la escala de la fuente no los respalda
+const m2=v=>num(v,v>0&&v<10?1:0)+' m²';
+const rgb=c=>`rgb(${c.join(',')})`;
+
+/* ===================== 2. ACCESO A DATOS ===================== */
+async function consulta(url,p,ms=25000){
+ const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
+ try{
+  const r=await fetch(url+'/query',{method:'POST',signal:c.signal,body:new URLSearchParams({f:'json',where:'1=1',outFields:'*',returnGeometry:'false',...p})});
+  const j=await r.json(); if(j.error)throw new Error(j.error.message||'Error del servicio'); return j;
+ }finally{clearTimeout(t)}
+}
+// Descarga la zonificación una sola vez, comprimida por cuantización (35 MB -> 6,5 MB en inundación)
+const cache={};
+function zonas(a){
+ return cache[a.id]??=(async()=>{
+  const j=await consulta(a.url,{outFields:a.campo,returnGeometry:'true',outSR:'102100',resultType:'tile',
+   quantizationParameters:JSON.stringify({mode:'view',originPosition:'upperLeft',tolerance:CFG.tolerancia,extent:CFG.extension})},60000);
+  const T=j.transform,out=[];
+  for(const f of j.features){
+   const n=Number(f.attributes[a.campo]);
+   for(const r of f.geometry?.rings||[]){
+    const v=new Float64Array(r.length*2);let x=0,y=0,b=[1/0,1/0,-1/0,-1/0];
+    for(let k=0;k<r.length;k++){
+     if(k&&T){x+=r[k][0];y+=r[k][1]}else{x=r[k][0];y=r[k][1]}
+     const X=T?x*T.scale[0]+T.translate[0]:x, Y=T?T.translate[1]-y*T.scale[1]:y;
+     v[2*k]=X;v[2*k+1]=Y;
+     if(X<b[0])b[0]=X;if(Y<b[1])b[1]=Y;if(X>b[2])b[2]=X;if(Y>b[3])b[3]=Y;
+    }
+    out.push({n,v,b});
+   }
+  }
+  return out;
+ })().catch(e=>{delete cache[a.id];throw e});
+}
+// Recorta un anillo a una ventana (Sutherland-Hodgman). Evita operar con los 950.000 vértices de la capa.
+function recorta(v,b){
+ let p=[];for(let k=0;k<v.length;k+=2)p.push([v[k],v[k+1]]);
+ for(const [e,l,s] of [[0,b[0],1],[0,b[2],-1],[1,b[1],1],[1,b[3],-1]]){
+  const o=[];
+  for(let k=0;k<p.length;k++){
+   const P=p[k],Q=p[(k+1)%p.length],dp=(P[e]-l)*s,dq=(Q[e]-l)*s;
+   if(dp>=0)o.push(P);
+   if((dp>=0)!==(dq>=0)){const t=dp/(dp-dq);const R=[P[0]+(Q[0]-P[0])*t,P[1]+(Q[1]-P[1])*t];R[e]=l;o.push(R)}
+  }
+  p=o;if(p.length<3)return null;
+ }
+ p.push([...p[0]]);return p;
+}
+const areaAn=r=>{let s=0;for(let k=0;k<r.length-1;k++)s+=(r[k+1][0]-r[k][0])*(r[k+1][1]+r[k][1]);return s/2}; // + = exterior
+function enVentana(lista,b){
+ const g={},tot=(b[2]-b[0])*(b[3]-b[1]),lleno={};
+ for(const z of lista){
+  if(z.b[0]>b[2]||z.b[2]<b[0]||z.b[1]>b[3]||z.b[3]<b[1])continue;
+  const r=recorta(z.v,b);if(!r)continue;
+  const s=areaAn(r);if(Math.abs(s)<1e-6)continue;
+  // Un anillo que cubre toda la ventana se cuenta aparte: exterior y hueco se anulan entre sí
+  if(Math.abs(Math.abs(s)-tot)<tot*1e-9){lleno[z.n]=(lleno[z.n]||0)+Math.sign(s);g[z.n]??=[];continue}
+  (g[z.n]??=[]).push(r);
+ }
+ for(const n in lleno)if(lleno[n]>0)g[n].unshift([[b[0],b[1]],[b[0],b[3]],[b[2],b[3]],[b[2],b[1]],[b[0],b[1]]]);
+ for(const n in g)if(!g[n].length)delete g[n];
+ return g;
+}
+
+/* ===================== 3. LECTURA DEL NÚMERO PREDIAL (30 dígitos) ===================== */
+function leeNPN(c){
+ const z=c.slice(5,7),cond={0:'No reglamentado en PH',2:'Informal',3:'Bien de uso público',4:'Vía',5:'Mejora en terreno ajeno',6:'Mejora en terreno ajeno (PH)',7:'Parque cementerio',8:'Condominio',9:'Propiedad horizontal'};
+ return{zona:z==='00'?'Rural':z==='01'?'Urbana (cabecera)':'Urbana (zona '+z+')',manzana:c.slice(13,17),terreno:c.slice(17,21),condicion:cond[c[21]]||'Sin clasificar ('+c[21]+')'};
+}
+
+/* ===================== 4. APLICACIÓN ===================== */
+require(['esri/config','esri/Map','esri/WebMap','esri/views/MapView','esri/layers/FeatureLayer','esri/layers/MapImageLayer','esri/layers/GroupLayer','esri/layers/GraphicsLayer','esri/Graphic','esri/geometry/Polygon','esri/geometry/geometryEngine','esri/geometry/support/webMercatorUtils','esri/widgets/LayerList','esri/widgets/Legend','esri/widgets/BasemapGallery','esri/widgets/DistanceMeasurement2D','esri/widgets/AreaMeasurement2D','esri/widgets/Home','esri/widgets/Locate','esri/widgets/ScaleBar','esri/widgets/Fullscreen','esri/core/reactiveUtils','esri/intl'],
+(esriConfig,EMap,WebMap,MapView,FL,MIL,GroupLayer,GraphicsLayer,Graphic,Polygon,GE,WMU,LayerList,Legend,BasemapGallery,Dist2D,Area2D,Home,Locate,ScaleBar,Fullscreen,RU,intl)=>{
+intl.setLocale('es');
+
+/* ---- 4.1 Capas (espejo del web map) ---- */
+function capas(){
+ const lin=(c,w)=>({type:'simple-line',color:c,width:w}), rel=(c,o)=>({type:'simple-fill',color:c||[0,0,0,0],outline:o||null});
+ const sim=(s,l)=>({type:'simple',symbol:s,label:l});
+ const niv=f=>({type:'unique-value',field:f,uniqueValueInfos:[1,2,3].map(n=>({value:n,label:NIV[n].n,symbol:rel(NIV[n].c)}))});
+ const F=(id,title,url,renderer,o={})=>new FL({id,title,url,renderer,visible:false,popupTemplate:o.pop?{title:o.pop[0],content:[{type:'fields',fieldInfos:o.pop.slice(1).map(([fieldName,label])=>({fieldName,label}))}]}:null,popupEnabled:!!o.pop,...o.x});
+ const G=(id,title,layers)=>new GroupLayer({id,title,layers,visible:true});
+ const am=(id,t,n,f)=>F(id,t,ESC+n,niv(f),{x:{opacity:.55,visible:id==='m_in'}});
+ return[
+  G('g_riesgo','4. Riesgo',[F('r_cc','Riesgo por cambio climático, municipal: Medio (TCNCC 2017)',I+'Índice_de_riesgo_climatico_WFL1/FeatureServer/3',sim(rel([253,174,97],lin([90,90,90],1)),'Medio'),{x:{definitionExpression:'cod_munici=19573',opacity:.5}})]),
+  G('g_vuln','3. Vulnerabilidad y elementos expuestos',[
+   F('v_acu','Vulnerabilidad del acuífero a la contaminación (CRC)',A+'Vulnerabilidad_Acuífero_Norte/FeatureServer/0',undefined,{x:{opacity:.5},pop:['Vulnerabilidad del acuífero',['Nivel_de_v','Nivel']]}),
+   F('v_cc','Vulnerabilidad por cambio climático, municipal: Media (TCNCC 2017)','https://services.arcgis.com/F7DSX1DSNSiWmOqh/arcgis/rest/services/riesgo/FeatureServer/10',sim(rel([254,224,139],lin([90,90,90],1)),'Media'),{x:{definitionExpression:'COD_MUNI_1=19573',opacity:.5}}),
+   F('v_est','Estrato predominante por manzana (DANE 2018)','https://ags.esri.co/arcgis/rest/services/LivingAtlas/Estrato_predominante_por_manzana_2018/MapServer/0',{type:'unique-value',field:'ESTRATO_PREDOMINANTE',uniqueValueInfos:[['Uno','Estrato 1',[106,81,163]],['Dos','Estrato 2',[158,154,200]],['Tres','Estrato 3',[218,218,235]],['Sin Estrato','Sin estrato',[190,190,190]]].map(([value,label,c])=>({value,label,symbol:rel(c)}))},{x:{definitionExpression:"DEPTO='Cauca' AND MPIO='Puerto Tejada'",opacity:.7}}),
+   F('v_con','Construcciones urbanas (IGAC, ago. 2026)',CAT+3,sim(rel([130,130,130,.7],lin([80,80,80],.4)),'Construcción'),{x:{definitionExpression:CFG.mpio,minScale:8000}}),
+   F('v_col','Sedes educativas (UNGRD / MinEducación)',U+'2_Elementos_expuestos_Infraestructura/FeatureServer/1',undefined,{x:{definitionExpression:"Ciudad='Puerto Tejada'"},pop:['{Nombre}',['Tipo','Tipo']]}),
+   F('v_ips','Prestadores de salud (UNGRD)',U+'1_Capacidad_Respuesta/FeatureServer/7',undefined,{x:{definitionExpression:"NOM_MPIO='PUERTO TEJADA'"},pop:['{Nombre}',['NivelAtenc','Nivel de atención'],['Direccion','Dirección']]})]),
+  G('g_ant','2. Antecedentes de inundación',[
+   F('a_per','Zonas inundables periódicamente 2001 (IDEAM)',D+10,sim(rel([110,190,200]),'Inundable periódicamente'),{x:{definitionExpression:"linea_base='Zonas Inundables Periódicamente'",opacity:.6}}),
+   F('a_n20','Inundación La Niña 2020-2022 (IDEAM)',D+24,sim(rel([33,113,181]),'Área inundada'),{x:{opacity:.6}}),
+   F('a_n11','Inundación La Niña 2010-2011 (IDEAM)',D+22,sim(rel([107,174,214]),'Área inundada'),{x:{opacity:.6}}),
+   F('a_eve','Eventos registrados (CRC)',A+'Registro_de_Eventos/FeatureServer/0',sim({type:'simple-marker',color:[8,69,148],size:7,outline:{color:[255,255,255],width:1}},'Evento'),{x:{definitionExpression:'cod_dane=19573'},pop:['{eventos}',['eventos','Evento'],['year','Año']]})]),
+  G('g_ame','1. Amenaza',[
+   new MIL({id:'m_sis',title:'Amenaza sísmica, PGA Tr=475 años (SGC)',url:'https://srvags.sgc.gov.co/arcprod/rest/services/Amenaza_Sismica/Amenaza_Sismica/MapServer',visible:false,opacity:.5,sublayers:[{id:9,title:'PGA Tr=475 años',visible:true}]}),
+   am('m_mm','Amenaza por movimiento en masa (CRC)',13,'AME_MM_RA'),am('m_at','Amenaza por avenida torrencial (CRC)',11,'AME_AT_RA'),am('m_in','Amenaza por inundación (CRC)',12,'AME_INU_RA')]),
+  G('g_ref','Predios y límites',[
+   F('l_ver','Veredas catastrales (IGAC)',CAT+15,sim(rel(null,lin([90,90,90],.8)),'Vereda'),{x:{definitionExpression:CFG.mpio}}),
+   F('p_rur','Predios rurales (IGAC, ago. 2026)',CAT+14,sim(rel(null,lin([70,70,70],.6)),'Predio rural'),{x:{visible:true,definitionExpression:CFG.mpio,minScale:200000}}),
+   F('p_urb','Predios urbanos (IGAC, ago. 2026)',CAT+7,sim(rel(null,lin([40,40,40],.5)),'Predio urbano'),{x:{visible:true,definitionExpression:CFG.mpio,minScale:40000}}),
+   F('l_mun','Límite municipal (IGAC)',U+'4_Limites_Territoriales/FeatureServer/1',sim(rel(null,lin([0,0,0],2.5)),'Puerto Tejada'),{x:{visible:true,definitionExpression:"ID_ESPACIA='19573'"}})])];
+}
+let map,view,marca,sel=null,turno=0;
+
+async function iniciar(){
+ let publico=false;
+ try{const r=await fetch(`https://www.arcgis.com/sharing/rest/content/items/${CFG.webmap}?f=json`,{credentials:'omit'}).then(r=>r.json());publico=r.access==='public'}catch{}
+ map=publico?new WebMap({portalItem:{id:CFG.webmap}}):new EMap({basemap:'topo-vector',layers:capas()});
+ marca=new GraphicsLayer({id:'marca',title:'Selección',listMode:'hide'});
+ if(publico)await map.load();
+ map.add(marca);
+ view=new MapView({container:'vista',map,center:CFG.centro,zoom:CFG.zoom,popupEnabled:false,constraints:{minZoom:9,snapToZoom:false},popup:{dockEnabled:true,dockOptions:{position:'bottom-right',breakpoint:false}}});
+ view.ui.move('zoom','bottom-right');
+ view.ui.add(new Home({view}),'bottom-right');view.ui.add(new Locate({view}),'bottom-right');view.ui.add(new Fullscreen({view,element:document.documentElement}),'bottom-right');
+ view.ui.add(new ScaleBar({view,unit:'metric'}),'bottom-left');
+ controles();
+ view.on('pointer-move',e=>{const p=view.toMap(e);if(p)$('#coord').textContent=`${num(p.latitude,5)}°, ${num(p.longitude,5)}°   Escala 1:${num(view.scale)}`});
+ view.on('click',e=>{if(!midiendo)porPunto(e.mapPoint)});
+ await view.when();
+ $('#carga span').textContent='Preparando el cálculo de afectación';
+ // Se adelanta la descarga para que el primer clic responda rápido
+ await Promise.allSettled([...CFG.amenazas.map(zonas),rios()]);
+ $('#carga').hidden=true;
+ const p=new URLSearchParams(location.search).get('predio');
+ if(p&&/^\d{30}$/.test(p))porCodigo(p);
+}
+
+/* ---- 4.2 Controles tipo Experience Builder ---- */
+let midiendo=false,medidor=null,abierto=null;const hechos={};
+function controles(){
+ const nodo=()=>document.createElement('div');
+ const defs=[
+  ['layers','Capas',()=>{const d=nodo();new LayerList({view,container:d,listItemCreatedFunction:e=>{const i=e.item;if(i.layer.type!=='group')i.panel={content:'legend',open:false}}});return d}],
+  ['legend','Leyenda',()=>{const d=nodo();new Legend({view,container:d,hideLayersNotInCurrentView:false});return d}],
+  ['basemap','Mapas base',()=>{const d=nodo();new BasemapGallery({view,container:d});return d}],
+  ['measure','Medir',()=>{const d=nodo();d.innerHTML='<div class="seg"><button class="bt sec" style="flex:1" data-m="d">Distancia</button><button class="bt sec" style="flex:1" data-m="a">Área</button></div><div></div>';
+    d.onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;soltar();const c=nodo();d.lastElementChild.replaceChildren(c);medidor=new(b.dataset.m==='d'?Dist2D:Area2D)({view,container:c});medidor.viewModel.start();midiendo=true};return d}],
+  ['information','Fuentes y alcance',()=>{const d=nodo();d.className='txt';d.innerHTML=`<p><b>Cómo usar.</b> Busque un número predial o haga clic en un predio. El panel calcula qué parte está en cada nivel de amenaza y permite descargar el reporte.</p><p><b>Fuentes</b></p><ul><li>Amenaza y eventos: CRC</li><li>Predios y construcciones: IGAC, corte 31/08/2026</li><li>Manchas de inundación: IDEAM</li><li>Amenaza sísmica: SGC</li><li>Estrato: DANE 2018</li><li>Ríos: © colaboradores de OpenStreetMap (ODbL)</li><li>Equipamientos: UNGRD</li></ul><p><b>Alcance.</b> Consulta orientativa. La zonificación de la CRC es de escala rural y no reemplaza el concepto de Planeación ni un estudio de detalle.</p><p>No hay capas públicas de vulnerabilidad o riesgo por predio. Los índices municipales son: vulnerabilidad ${CFG.vulnMunicipal}, riesgo ${CFG.riesgoMunicipal} (cambio climático, 2017).</p>`;return d}]];
+ for(const [ic,t,f] of defs){
+  const b=document.createElement('button');b.title=t;b.setAttribute('aria-label',t);b.setAttribute('aria-expanded','false');b.innerHTML=`<calcite-icon icon="${ic}" scale="s"></calcite-icon>`;
+  b.onclick=()=>{if(abierto===b)return cerrar();cerrar();abierto=b;b.setAttribute('aria-expanded','true');$('#flot span').textContent=t;$('#flot>div:last-child').replaceChildren(hechos[t]??=f());$('#flot').hidden=false};
+  $('#ctrl').append(b);
+ }
+ $('#flot button').onclick=cerrar;
+}
+function soltar(){medidor?.destroy();medidor=null;midiendo=false}
+function cerrar(){soltar();if(hechos.Medir)hechos.Medir.lastElementChild.replaceChildren();abierto?.setAttribute('aria-expanded','false');abierto=null;$('#flot').hidden=true}
+$('#pliegue').onclick=()=>{const p=$('#app').classList.toggle('plegado');$('#pliegue calcite-icon').setAttribute('icon',p?'chevron-right':'chevron-left')};
+
+/* ---- 4.3 Búsqueda ---- */
+let tb,nb=0;
+const q=$('#q');
+q.oninput=()=>{clearTimeout(tb);nb++;$('#qx').hidden=!q.value;tb=setTimeout(sugerir,350)};
+q.onkeydown=e=>{if(e.key==='Enter')$('#sug button')?.click();if(e.key==='Escape')$('#sug').hidden=true};
+$('#qx').onclick=()=>{q.value='';q.oninput();$('#sug').hidden=true;q.focus()};
+async function sugerir(){
+ const t=q.value.trim().toUpperCase().replace(/[^0-9A-Z \-]/g,''),caja=$('#sug'),yo=nb;
+ if(t.length<3){caja.hidden=true;return}
+ caja.hidden=false;caja.innerHTML='<p>Buscando</p>';
+ try{
+  let l=[];
+  if(/^\d+$/.test(t)){
+   const w=t.startsWith(CFG.prefijo)?`${t}%`:`%${t}%`;
+   const p={where:`${CFG.mpio} AND (CODIGO LIKE '${w}' OR CODIGO_ANTERIOR LIKE '${w}')`,outFields:'CODIGO,CODIGO_ANTERIOR',resultRecordCount:8};
+   const r=await Promise.all([[7,'Urbano'],[14,'Rural']].map(async([n,z])=>(await consulta(CAT+n,p)).features.map(f=>({c:f.attributes.CODIGO,s:`${z}. Código anterior ${f.attributes.CODIGO_ANTERIOR||'sin dato'}`}))));
+   l=r.flat();
+  }else{
+   const p={where:`${CFG.mpio} AND TEXTO LIKE '%${t}%'`,outFields:'TEXTO,TERRENO_CODIGO',resultRecordCount:12};
+   const r=await Promise.all([1,9].map(async n=>(await consulta(CAT+n,p)).features));
+   l=r.flat().filter(f=>f.attributes.TERRENO_CODIGO).map(f=>({c:f.attributes.TERRENO_CODIGO,s:'Placa '+f.attributes.TEXTO}));
+  }
+  if(yo!==nb)return;
+  caja.innerHTML=l.length?l.map(x=>`<button data-c="${esc(x.c)}">${esc(x.c)}<small>${esc(x.s)}</small></button>`).join(''):'<p>No hay predios que coincidan. Revise el número o haga clic en el mapa.</p>';
+ }catch{if(yo===nb)caja.innerHTML='<p>El servicio del IGAC no respondió. Intente de nuevo.</p>'}
+}
+$('#sug').onclick=e=>{const b=e.target.closest('[data-c]');if(b){$('#sug').hidden=true;q.value=b.dataset.c;$('#qx').hidden=false;porCodigo(b.dataset.c)}};
+document.addEventListener('click',e=>{if(!e.target.closest('.busca'))$('#sug').hidden=true});
+
+/* ---- 4.4 Selección de predio ---- */
+const traer=p=>Promise.all([[7,'Urbano'],[14,'Rural']].map(async([n,tipo])=>(await consulta(CAT+n,{outFields:'CODIGO,CODIGO_ANTERIOR',returnGeometry:'true',outSR:'102100',...p})).features.map(f=>({a:f.attributes,tipo,g:new Polygon({rings:f.geometry.rings,spatialReference:{wkid:102100}})})))).then(r=>r.flat());
+async function porPunto(pt){
+ const yo=++turno;view.closePopup?.();esperando('Identificando el predio');
+ try{
+  const l=await traer({where:CFG.mpio,geometry:JSON.stringify({x:pt.x,y:pt.y,spatialReference:{wkid:102100}}),geometryType:'esriGeometryPoint',inSR:'102100',spatialRel:'esriSpatialRelIntersects'});
+  if(yo!==turno)return;
+  if(!l.length){inicio('Aquí no hay un predio en el catastro. Haga clic sobre otro lote.');view.openPopup?.({location:pt,fetchFeatures:true});return}
+  l.sort((a,b)=>Math.abs(GE.planarArea(a.g))-Math.abs(GE.planarArea(b.g))); // si hay varios, el más pequeño
+  await analizar(l[0],l.length,yo);
+ }catch(e){if(yo===turno)fallo(e)}
+}
+async function porCodigo(c){
+ const yo=++turno;esperando('Consultando el predio');
+ try{
+  const l=await traer({where:`CODIGO='${c.replace(/\D/g,'')}'`});
+  if(yo!==turno)return;
+  if(!l.length)return inicio('Ese número predial no tiene terreno dibujado en el catastro público.');
+  if(l.length>1){const g=GE.union(l.map(x=>x.g));l[0].g=g}
+  await analizar(l[0],1,yo);
+ }catch(e){if(yo===turno)fallo(e)}
+}
+
+/* ---- 4.5 Motor de cálculo ---- */
+const GR='102100',js=g=>JSON.stringify(g.toJSON());
+function cruzar(lista,pol){
+ // La ventana tiene la proporción del croquis del PDF (600 x 440) y 50 % de margen
+ const base=Math.abs(GE.planarArea(pol)),e=pol.extent,hx=.75*Math.max(e.width,e.height*600/440),hy=hx*440/600,mx=(e.xmin+e.xmax)/2,my=(e.ymin+e.ymax)/2;
+ const v=[mx-hx,my-hy,mx+hx,my+hy],anillos=enVentana(lista,v),r={partes:{},pct:{1:0,2:0,3:0,0:0},ventana:v,anillos};
+ for(const n of [1,2,3]){
+  if(!anillos[n])continue;
+  const z=GE.simplify(new Polygon({rings:anillos[n],spatialReference:{wkid:102100}}));
+  const g=z&&GE.intersect(z,pol);if(!g)continue;
+  const p=Math.min(100,Math.abs(GE.planarArea(g))/base*100);
+  if(p>=CFG.ruido){r.partes[n]=g;r.pct[n]=p}
+ }
+ const s=r.pct[1]+r.pct[2]+r.pct[3];
+ r.pct[0]=Math.max(0,100-s);if(r.pct[0]<CFG.ruido*5)r.pct[0]=0;
+ r.max=[1,2,3].find(n=>r.pct[n]>0)||0;
+ return r;
+}
+const ha=v=>m2(v)+(v>=1e4?` (${num(v/1e4,2)} ha)`:'');
+// Predios que comparten lindero (a 1 m o menos). Los que están al otro lado de una vía no cuentan.
+async function vecinos(pol,cod){
+ const l=await traer({where:CFG.mpio,geometry:js(pol),geometryType:'esriGeometryPolygon',inSR:GR,spatialRel:'esriSpatialRelIntersects',distance:1,units:'esriSRUnit_Meter'});
+ const c=pol.centroid,vis=new Set([cod]),o=[];
+ for(const x of l){
+  if(vis.has(x.a.CODIGO))continue;vis.add(x.a.CODIGO);
+  const g=GE.simplify(x.g)||x.g,i=GE.intersect(g,pol),A=Math.abs(GE.planarArea(g));
+  if(i&&Math.abs(GE.planarArea(i))>.2*Math.min(A,Math.abs(GE.planarArea(pol))))continue; // superpuesto, no colindante
+  const n=GE.nearestCoordinate(g,c).coordinate,a=Math.atan2(n.y-c.y,n.x-c.x)*180/Math.PI;
+  const lado=['Oriente','Nororiente','Norte','Noroccidente','Occidente','Suroccidente','Sur','Suroriente'][(Math.round(a/45)+8)%8];
+  o.push({cod:x.a.CODIGO,tipo:x.tipo,g,lado,area:Math.abs(GE.geodesicArea(g,'square-meters')),ter:x.a.CODIGO.slice(17,21)});
+ }
+ const or=['Norte','Nororiente','Oriente','Suroriente','Sur','Suroccidente','Occidente','Noroccidente'];
+ return o.sort((a,b)=>or.indexOf(a.lado)-or.indexOf(b.lado)||a.cod.localeCompare(b.cod));
+}
+// Distancia en metros entre el borde del predio y un conjunto de líneas. Descarta lo que esté más lejos que el mejor valor.
+const segs=(a,b,c,d)=>{const x=(p,q,o)=>(q[0]-p[0])*(o[1]-p[1])-(q[1]-p[1])*(o[0]-p[0]);if(x(a,b,c)*x(a,b,d)<0&&x(c,d,a)*x(c,d,b)<0)return 0;
+ const e=(p,u,v)=>{const X=v[0]-u[0],Y=v[1]-u[1],t=Math.max(0,Math.min(1,((p[0]-u[0])*X+(p[1]-u[1])*Y)/(X*X+Y*Y||1)));return Math.hypot(p[0]-u[0]-t*X,p[1]-u[1]-t*Y)};return Math.min(e(a,c,d),e(b,c,d),e(c,a,b),e(d,a,b))};
+function distancia(pol,lineas,tope=Infinity){
+ const e=pol.extent,k=Math.cos(pol.centroid.latitude*Math.PI/180);let m=tope/k,quien=null;
+ for(const l of lineas){
+  if(l.b[0]>e.xmax+m||l.b[2]<e.xmin-m||l.b[1]>e.ymax+m||l.b[3]<e.ymin-m)continue;
+  const v=l.v;
+  for(let i=2;i<v.length;i+=2){
+   const x0=v[i-2],y0=v[i-1],x1=v[i],y1=v[i+1];
+   if(Math.min(x0,x1)>e.xmax+m||Math.max(x0,x1)<e.xmin-m||Math.min(y0,y1)>e.ymax+m||Math.max(y0,y1)<e.ymin-m)continue;
+   if(GE_dentro(pol,x0,y0))return{d:0,quien:l};
+   for(const r of pol.rings)for(let j=1;j<r.length;j++){const d=segs([x0,y0],[x1,y1],r[j-1],r[j]);if(d<m){m=d;quien=l}}
+  }
+ }
+ return quien?{d:m*k,quien}:null;
+}
+const GE_dentro=(pol,x,y)=>{let c=false;for(const r of pol.rings)for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
+// Eje de los ríos con nombre, de OpenStreetMap. Se guarda 30 días en el navegador para no repetir la consulta.
+let riosP;
+const rios=()=>riosP??=(async()=>{
+ const K='pt_rios_v1';let w=null;
+ try{const g=JSON.parse(localStorage.getItem(K));if(g&&Date.now()-g.t<2592e6)w=g.w}catch{}
+ for(const u of w?[]:CFG.rios){const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);
+  try{const j=await fetch(u,{method:'POST',signal:c.signal,body:new URLSearchParams({data:'[out:json][timeout:18];way["waterway"="river"]["name"](3.13,-76.55,3.35,-76.30);out geom;'})}).then(r=>r.json());
+   if(j.elements?.length){w=j.elements.map(e=>({n:e.tags.name,p:e.geometry.map(q=>[+q.lon.toFixed(6),+q.lat.toFixed(6)])}));try{localStorage.setItem(K,JSON.stringify({t:Date.now(),w}))}catch{}break}
+  }catch{}finally{clearTimeout(t)}}
+ if(!w){riosP=null;throw new Error('Sin ríos')}
+ return w.map(({n,p})=>{const v=[],b=[1/0,1/0,-1/0,-1/0];for(const q of p){const[x,y]=WMU.lngLatToXY(q[0],q[1]);v.push(x,y);b[0]=Math.min(b[0],x);b[1]=Math.min(b[1],y);b[2]=Math.max(b[2],x);b[3]=Math.max(b[3],y)}return{n,v,b}});
+})();
+const seguro=(p,f)=>p.then(f).catch(()=>'Servicio no disponible');
+async function analizar(p,varios,yo){
+ const pol=GE.simplify(p.g)||p.g,cod=p.a.CODIGO,n=leeNPN(cod),cen=pol.centroid;
+ esperando('Calculando la afectación');
+ dibujar(pol,null);
+ view.goTo({target:pol.extent.clone().expand(1.45)},{duration:600}).catch(()=>{});
+ const area=Math.abs(GE.geodesicArea(pol,'square-meters'));
+ const am=await Promise.all(CFG.amenazas.map(async a=>{try{return{...a,...cruzar(await zonas(a),pol)}}catch{return{...a,error:true,max:0,pct:{1:0,2:0,3:0,0:0},partes:{},anillos:{}}}}));
+ const pt={geometry:JSON.stringify({x:cen.x,y:cen.y,spatialReference:{wkid:102100}}),geometryType:'esriGeometryPoint',inSR:GR},pg={geometry:js(pol),geometryType:'esriGeometryPolygon',inSR:GR,spatialRel:'esriSpatialRelIntersects'};
+ const hay=u=>seguro(consulta(u,{...pg,returnCountOnly:'true'},12000),r=>r.count?'Sí':'No');
+ const [con,placa,ver,est,n11,n20,acu,eve,pga,col,rio]=await Promise.all([
+  p.tipo==='Urbano'?consulta(CAT+3,{where:`TERRENO_CODIGO='${cod}'`,outFields:'TIPO_CONSTRUCCION,NUMERO_PISOS',returnGeometry:'true',outSR:GR}).then(r=>r.features).catch(()=>null):null,
+  seguro(consulta(CAT+(p.tipo==='Urbano'?1:9),{where:`TERRENO_CODIGO='${cod}'`,outFields:'TEXTO'},12000),r=>[...new Set(r.features.map(f=>f.attributes.TEXTO))].slice(0,4).join(', ')||'Sin dato'),
+  p.tipo==='Rural'?seguro(consulta(CAT+15,{...pt,where:CFG.mpio,outFields:'NOMBRE'},12000),r=>r.features[0]?.attributes.NOMBRE||'Sin dato'):null,
+  p.tipo==='Urbano'?seguro(consulta('https://ags.esri.co/arcgis/rest/services/LivingAtlas/Estrato_predominante_por_manzana_2018/MapServer/0',{...pg,outFields:'ESTRATO_PREDOMINANTE'},12000),r=>r.features[0]?.attributes.ESTRATO_PREDOMINANTE||'Sin dato'):null,
+  hay(D+22),hay(D+24),
+  seguro(consulta(A+'Vulnerabilidad_Acuífero_Norte/FeatureServer/0',{...pg,outFields:'Nivel_de_v'},12000),r=>[...new Set(r.features.map(f=>f.attributes.Nivel_de_v))].join(', ')||'Sin dato'),
+  seguro(consulta(A+'Registro_de_Eventos/FeatureServer/0',{...pg,distance:CFG.radioEventos,units:'esriSRUnit_Meter',outFields:'eventos'},12000),r=>r.features.length?`${r.features.length} (${[...new Set(r.features.map(f=>f.attributes.eventos.replace('Inundacion','Inundación')))].join(', ')})`:'Ninguno'),
+  pgaDe(cen),vecinos(pol,cod).catch(()=>null),rios().then(l=>distancia(pol,l)).catch(()=>null)]);
+ if(yo!==turno)return;
+ let cons=null;
+ if(con?.length){
+  const u=GE.union(con.filter(f=>f.geometry?.rings).map(f=>GE.simplify(new Polygon({rings:f.geometry.rings,spatialReference:{wkid:102100}}))).filter(Boolean));
+  const h=u?Math.abs(GE.geodesicArea(u,'square-meters')):0,ba=u?Math.abs(GE.planarArea(u)):0;
+  const alta=am[0].partes[1]&&u&&GE.intersect(u,am[0].partes[1]);
+  cons={n:con.length,huella:h,pisos:Math.max(...con.map(f=>f.attributes.NUMERO_PISOS||0)),tipo:[...new Set(con.map(f=>f.attributes.TIPO_CONSTRUCCION))].filter(Boolean).join(', ').toLowerCase(),alta:alta&&ba?Math.abs(GE.planarArea(alta))/ba*100:0};
+ }
+ // Predio en borde: ¿algún nivel mayor queda dentro del margen?
+ for(const a of am){if(a.error)continue;const z=await zonas(a);a.sube=null;
+  for(const n of [1,2,3])if(!a.max||n<a.max){const d=distancia(pol,z.filter(q=>q.n===n),CFG.margen);if(d){a.sube={n,d:d.d};break}}
+  a.dAlta=a.pct[1]?0:distancia(pol,z.filter(q=>q.n===1))?.d??null}
+ // Área afectada: unión de las zonas altas y medias de las tres amenazas, sin contar dos veces lo que se cruza
+ const zs=am.flatMap(a=>[a.partes[1],a.partes[2]]).filter(Boolean),un=zs.length?GE.union(zs):null;
+ const pAfe=un?Math.min(100,Math.abs(GE.planarArea(un))/Math.abs(GE.planarArea(pol))*100):0;
+ const con_=am.filter(a=>!a.error&&a.max);
+ const peor=con_.sort((a,b)=>a.max-b.max||b.pct[b.max]-a.pct[a.max])[0]||null;
+ const incompleto=am.some(a=>a.error);
+ sel={cod,ant:p.a.CODIGO_ANTERIOR,tipo:p.tipo,n,pol,cen,area,varios,am,cons,conFallo:p.tipo==='Urbano'&&con===null,placa,ver,est,n11,n20,acu,eve,pga,col,rio,pAfe,afe:pAfe*area/100,peor,max:peor?peor.max:0,incompleto,activa:(peor||am[0]).id,fecha:new Date()};
+ pintar();activar(sel.activa);
+}
+async function pgaDe(c){
+ const g=WMU.webMercatorToGeographic(c),t=.01,k=new AbortController(),h=setTimeout(()=>k.abort(),9000);
+ try{
+  const r=await fetch('https://srvags.sgc.gov.co/arcprod/rest/services/Amenaza_Sismica/Amenaza_Sismica/MapServer/identify?'+new URLSearchParams({f:'json',geometry:`${g.x},${g.y}`,geometryType:'esriGeometryPoint',sr:'4326',layers:'all:9',tolerance:1,mapExtent:[g.x-t,g.y-t,g.x+t,g.y+t].join(),imageDisplay:'400,400,96',returnGeometry:'false'}),{signal:k.signal}).then(r=>r.json());
+  const v=parseFloat(r.results?.[0]?.attributes?.['Classify.Pixel Value']);return v>0?num(v,2)+' g':'Sin dato';
+ }catch{return'Servicio no disponible'}finally{clearTimeout(h)}
+}
+
+/* ---- 4.6 Presentación ---- */
+function dibujar(pol,a){
+ marca.removeAll();
+ for(const v of (sel?.pol===pol&&sel.col||[]).slice(0,CFG.maxColindantes)){
+  marca.add(new Graphic({geometry:v.g,symbol:{type:'simple-fill',color:[255,255,255,.25],outline:{color:[50,50,50],width:1.4,style:'dash'}}}));
+  marca.add(new Graphic({geometry:v.g.centroid,symbol:{type:'text',text:v.ter,color:[30,30,30],haloColor:[255,255,255],haloSize:1.5,font:{size:9,family:'Arial',weight:'bold'}}}));
+ }
+ if(a)for(const n of [3,2,1])if(a.partes[n])marca.add(new Graphic({geometry:a.partes[n],symbol:{type:'simple-fill',color:[...NIV[n].c,.8],outline:{color:[60,60,60],width:.6}}}));
+ marca.add(new Graphic({geometry:pol,symbol:{type:'simple-fill',color:[0,0,0,0],outline:{color:[0,255,255],width:3}}}));
+}
+function activar(id){
+ if(!sel)return;sel.activa=id;
+ for(const a of CFG.amenazas){const l=map.findLayerById(a.capa);if(l)l.visible=a.id===id}
+ const g=map.findLayerById('g_ame');if(g)g.visible=true;
+ dibujar(sel.pol,sel.am.find(a=>a.id===id));
+ document.querySelectorAll('.ame').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===id));
+}
+const esperando=t=>{$('#pie').hidden=true;$('#res').innerHTML=`<div class="vacio" style="display:flex;gap:10px;align-items:center"><div class="giro"></div>${esc(t)}</div>`};
+function inicio(t){sel=null;marca?.removeAll();$('#pie').hidden=true;$('#res').innerHTML=`<div class="vacio"><calcite-icon icon="cursor-click" scale="l"></calcite-icon><h2>${t?'Sin predio':'Seleccione un predio'}</h2>${esc(t||'Haga clic en el mapa o busque el número predial, el código anterior o la placa.')}</div>`}
+function fallo(e){console.error(e);inicio('No se pudo consultar el catastro del IGAC. Intente de nuevo en unos segundos.')}
+const titulo=s=>s.incompleto&&!s.max?'Consulta incompleta':s.max?`Amenaza ${NIV[s.max].n.toLowerCase()} por ${s.peor.nombre.toLowerCase()}`:'Sin zonificación';
+const guia=s=>s.incompleto?'Una o más capas de la CRC no respondieron. Repita la consulta antes de usar este resultado.':CFG.orientacion[s.max]+(s.max&&s.am.some(a=>a.pct[0])?' Una parte del predio no tiene zonificación.':'');
+const frase=s=>s.incompleto?'El área afectada puede estar incompleta: una capa no respondió.':s.afe>0?`De los ${m2(s.area)} del predio, ${m2(s.afe)} (${pct(s.pAfe)}) están en amenaza alta o media.`:'Ninguna parte del predio está en amenaza alta o media según la CRC.';
+function tablaCol(s){
+ if(!s.col)return'<p class="nota">El servicio no respondió.</p>';
+ if(!s.col.length)return'<p class="nota">No hay predios que compartan lindero.</p>';
+ return'<table class="col"><tr><th>Lado</th><th>Número predial</th><th>Área m²</th></tr>'+s.col.slice(0,CFG.maxColindantes).map(v=>`<tr><td>${v.lado}</td><td><button data-c="${esc(v.cod)}">${esc(v.cod)}</button></td><td>${num(v.area)}</td></tr>`).join('')+'</table>'+(s.col.length>CFG.maxColindantes?`<p class="nota">Se muestran ${CFG.maxColindantes} de ${s.col.length}.</p>`:'');
+}
+function datosPredio(s){
+ const d=[['Código anterior',s.ant||'Sin dato'],['Área calculada',ha(s.area)],['Zona',s.n.zona],[s.tipo==='Rural'?'Vereda':'Manzana',s.tipo==='Rural'?s.ver:s.n.manzana],['Terreno',s.n.terreno],['Condición',s.n.condicion],[s.tipo==='Rural'?'Nombre o placa':'Placa',s.placa]];
+ if(s.tipo==='Urbano'){d.push(['Estrato de la manzana',s.est]);
+  if(s.conFallo)d.push(['Construcciones','Servicio no disponible']);
+  else if(!s.cons)d.push(['Construcciones','Sin registro']);
+  else d.push(['Construcciones',`${s.cons.n} (${s.cons.tipo}), hasta ${s.cons.pisos} piso${s.cons.pisos===1?'':'s'}`],['Huella construida',m2(s.cons.huella)],['Huella en inundación alta',pct(s.cons.alta)]);
+ }else d.push(['Construcciones','Sin capa rural publicada']);
+ return d;
+}
+const lejos=d=>d<1?'toca el predio':`a unos ${num(d<100?Math.round(d):Math.round(d/10)*10)} m`;
+const textoRio=s=>!s.rio?'No disponible en este momento':`${s.rio.quien.n}, ${lejos(s.rio.d)}`;
+const textoBorde=s=>{const b=s.am.filter(a=>a.sube);return b.length?`Predio en borde. ${b.map(a=>`${a.nombre}: hay zona ${NIV[a.sube.n].n.toLowerCase()} ${lejos(a.sube.d)}`).join('. ')}. Verifique en campo.`:s.incompleto?'No se pudo evaluar completo: una capa no respondió.':s.max===1?'El predio ya está en el nivel más alto en al menos una amenaza.':`No hay zonas de nivel mayor a ${CFG.margen} m o menos del predio.`};
+const FALTA='Vulnerabilidad y riesgo predial: sin estudio público disponible. Este reporte solo trata la amenaza.';
+const antecedentes=s=>[['Río más cercano (eje)',textoRio(s)],...s.am.filter(a=>!a.error).map(a=>[`Zona alta, ${a.nombre.toLowerCase()}`,a.dAlta===0?'Dentro del predio':a.dAlta==null?'Sin zonas altas cerca':lejos(a.dAlta).replace(/^a/,'A').replace(/^t/,'T')]),['Inundado en 2010-2011',s.n11],['Inundado en 2020-2022',s.n20],[`Eventos CRC a ${CFG.radioEventos} m`,s.eve],['Vulnerabilidad del acuífero',s.acu],['Aceleración sísmica (475 años)',s.pga],['Vulnerabilidad municipal',CFG.vulnMunicipal+' (cambio climático)'],['Riesgo municipal',CFG.riesgoMunicipal+' (cambio climático)']];
+const tabla=l=>'<dl>'+l.map(([a,b])=>`<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')+'</dl>';
+function pintar(){
+ const s=sel;
+ $('#res').innerHTML=`<div class="npn">${esc(s.cod)}</div><div class="sub">Predio ${s.tipo.toLowerCase()}${s.varios>1?`. Hay ${s.varios} predios superpuestos aquí; se muestra el más pequeño`:''}</div>
+ <div class="areas"><div><small>Área del predio</small><b>${m2(s.area)}</b></div><div><small>Afectada (alta o media)</small><b>${m2(s.afe)}</b></div></div><p class="nota" style="margin:6px 0 0">${esc(frase(s))}</p>
+ <div class="aviso n${s.max}"><b>${esc(titulo(s))}</b>${esc(guia(s))}</div>
+ <div class="aviso"><b>Precisión del límite</b>${esc(textoBorde(s))}</div><div class="aviso"><b>Lo que falta</b>${esc(FALTA)}</div>
+ <h3>Afectación por amenaza</h3>`+s.am.map(a=>a.error?`<div class="ame"><div class="t">${a.nombre}</div>La capa de la CRC no respondió.</div>`:
+ `<button class="ame" data-id="${a.id}"><span class="t"><span>${a.nombre}</span><span>${a.max?NIV[a.max].n+' '+pct(a.pct[a.max]):'Sin información'}</span></span><span class="barra">${[1,2,3,0].filter(n=>a.pct[n]).map(n=>`<i style="width:${a.pct[n]}%;background:${rgb(NIV[n].c)}"></i>`).join('')}</span><span class="niv">${[1,2,3,0].filter(n=>a.pct[n]).map(n=>`<i style="background:${rgb(NIV[n].c)}"></i><span>${NIV[n].n}</span><span>${m2(a.pct[n]*s.area/100)}</span><span>${pct(a.pct[n])}</span>`).join('')}</span></button>`).join('')+
+ `<h3>Condiciones del predio</h3>${tabla(datosPredio(s))}<h3>Predios colindantes (referencia)</h3>${tablaCol(s)}<h3>Antecedentes y contexto</h3>${tabla(antecedentes(s))}<p class="nota">Consulta orientativa. No reemplaza el concepto de Planeación ni un estudio de detalle.</p>`;
+ $('#res').scrollTop=0;$('#pie').hidden=false;
+}
+$('#res').onclick=e=>{const b=e.target.closest('.ame[data-id]');if(b)activar(b.dataset.id);const c=e.target.closest('[data-c]');if(c){q.value=c.dataset.c;$('#qx').hidden=false;porCodigo(c.dataset.c)}};
+$('#limpiar').onclick=()=>{turno++;inicio();q.value='';$('#qx').hidden=true};
+
+/* ---- 4.7 Reporte PDF ---- */
+function croquis(s,a){ // plano del predio con las zonas ya recortadas
+ const c=document.createElement('canvas');c.width=600;c.height=440;const x=c.getContext('2d');
+ x.fillStyle=rgb(NIV[0].c);x.fillRect(0,0,600,440);
+ const v=a.ventana,k=600/(v[2]-v[0]),P=([X,Y])=>[(X-v[0])*k,(v[3]-Y)*k];
+ const cam=r=>{x.beginPath();for(const an of r){an.forEach((p,i)=>x[i?'lineTo':'moveTo'](...P(p)));x.closePath()}};
+ for(const n of [3,2,1])if(a.anillos[n]){x.fillStyle=rgb(NIV[n].c);cam(a.anillos[n]);x.fill('evenodd')}
+ x.fillStyle='rgba(255,255,255,.6)';x.beginPath();x.rect(0,0,600,440);for(const an of s.pol.rings){an.forEach((p,i)=>x[i?'lineTo':'moveTo'](...P(p)));x.closePath()}x.fill('evenodd');
+ x.strokeStyle='#555';x.lineWidth=1.5;for(const w of s.col||[]){cam(w.g.rings);x.stroke()}
+ x.strokeStyle='#000';x.lineWidth=5;cam(s.pol.rings);x.stroke();
+ return c.toDataURL('image/jpeg',.9);
+}
+async function captura(s,W,H){
+ // Encuadre con la proporción exacta del recuadro del PDF, sin importar el tamaño de la ventana
+ const e=s.pol.extent,cx=(e.xmin+e.xmax)/2,cy=(e.ymin+e.ymax)/2,hx=.65*Math.max(e.width,e.height*W/H),hy=hx*H/W;
+ const x=e.clone();x.xmin=cx-hx;x.xmax=cx+hx;x.ymin=cy-hy;x.ymax=cy+hy;
+ await Promise.race([view.goTo({target:x},{animate:false}).catch(()=>{}).then(()=>RU.whenOnce(()=>!view.updating)),new Promise(r=>setTimeout(r,12000))]);
+ const c=x.center,p=view.toScreen(c),k=hx/view.extent.width*view.width,w=Math.min(k,view.width/2),h=w*H/W;
+ return view.takeScreenshot({area:{x:Math.round(p.x-w),y:Math.round(p.y-h),width:Math.round(2*w),height:Math.round(2*h)},width:W,height:H,format:'jpg',quality:90});
+}
+let escudoP;
+const escudo=()=>escudoP??=(async()=>{
+ for(const u of CFG.escudo)try{
+  const r=await fetch(u);if(!r.ok)continue;const b=await r.blob();if(!/^image\/(png|jpe?g)/.test(b.type))continue;
+  const d=await new Promise((k,n)=>{const l=new FileReader();l.onload=()=>k(l.result);l.onerror=n;l.readAsDataURL(b)}),i=new Image();i.src=d;await i.decode();
+  return{d,f:/png/.test(b.type)?'PNG':'JPEG',r:i.width/i.height};
+ }catch{}
+ return null;
+})();
+// Registro en Supabase: devuelve consecutivo y token del QR. Sin conexión, el reporte sale con código local y sin QR.
+async function rpc(fn,b){
+ const c=window.VISOR_CONFIG||{};if(!c.url||!c.clave)throw new Error('Supabase sin configurar');
+ const k=new AbortController(),t=setTimeout(()=>k.abort(),8000);
+ try{const r=await fetch(`${c.url}/rest/v1/rpc/${fn}`,{method:'POST',signal:k.signal,headers:{apikey:c.clave,'Content-Type':'application/json'},body:JSON.stringify(b)});
+  if(!r.ok)throw new Error(await r.text());return await r.json()}finally{clearTimeout(t)}
+}
+async function registrar(s,t){
+ const F=s.fecha,z=v=>String(v).padStart(2,'0');
+ try{
+  const r=await rpc('pt_registrar',{p_predio:s.cod,p_tipo:s.tipo,p_area:+s.area.toFixed(1),p_afectada:+s.afe.toFixed(1),p_nivel:NIV[s.max].n,p_detalle:{amenazas:Object.fromEntries(s.am.map(a=>[a.id,a.error?null:{alta:+a.pct[1].toFixed(2),media:+a.pct[2].toFixed(2),baja:+a.pct[3].toFixed(2),sin:+a.pct[0].toFixed(2)}])),borde:s.am.some(a=>a.sube),rio:s.rio?{nombre:s.rio.quien.n,m:Math.round(s.rio.d)}:null},p_radicado:t.radicado||null,p_permiso:t.permiso||null,p_funcionario:t.funcionario||null,p_concepto:t.concepto||null});
+  return{id:r.consecutivo,token:r.token,guardado:true};
+ }catch(e){console.warn('No se registró el reporte',e);return{id:`LOCAL-${F.getFullYear()}${z(F.getMonth()+1)}${z(F.getDate())}-${z(F.getHours())}${z(F.getMinutes())}${z(F.getSeconds())}`,guardado:false}}
+}
+const enlaceQR=t=>(location.protocol==='https:'?location.origin+location.pathname:CFG.url)+'?reporte='+t;
+async function verificar(t){
+ $('#pie').hidden=true;esperando('Verificando el reporte');turno++;
+ try{
+  const v=await rpc('pt_verificar',{p_token:t});
+  if(!v)return void($('#res').innerHTML='<div class="vacio"><h2>Reporte no encontrado</h2>Este código no corresponde a ningún reporte registrado. No acepte el documento sin consultar a la oficina.</div>');
+  const p=v.detalle?.amenazas||{},f=a=>{const x=p[a.id];return[a.nombre,x?`Alta ${pct(x.alta)}, media ${pct(x.media)}, baja ${pct(x.baja)}`+(x.sin?`, sin información ${pct(x.sin)}`:''):'Sin dato']};
+  $('#res').innerHTML=`<div class="npn">${esc(v.consecutivo)}</div><div class="sub">Reporte demostrativo registrado</div><div class="aviso"><b>Compare con el PDF</b>Estos son los datos guardados al generar el reporte. Si alguno es distinto en el documento, fue alterado.</div><h3>Datos registrados</h3>${tabla([['Fecha',new Date(v.creado).toLocaleString('es-CO',{dateStyle:'long',timeStyle:'short'})],['Número predial',v.predio],['Área del predio',m2(v.area_m2)],['Área afectada',m2(v.afectada_m2)],['Nivel más alto',v.nivel],...CFG.amenazas.map(f),['Radicado',v.radicado||'Sin diligenciar'],['Tipo de permiso',v.permiso||'Sin diligenciar'],['Conclusión',v.concepto||'Sin definir']])}<p><button class="bt" id="verpredio" style="width:100%">Ver el predio en el mapa</button></p>`;
+  $('#verpredio').onclick=()=>porCodigo(v.predio);
+ }catch(e){console.error(e);$('#res').innerHTML='<div class="vacio"><h2>No se pudo verificar</h2>El registro no respondió. Recargue la página en unos minutos.</div>'}
+}
+async function armarPDF(s,t={}){
+ const [reg,esc]=await Promise.all([registrar(s,t),escudo()]),id=reg.id;
+ const d=new jspdf.jsPDF({unit:'mm',format:'letter',compress:true}),L=18,R=198,An=R-L;let y=13;
+ const fuente=(t,b,g=0)=>{d.setFont('helvetica',b?'bold':'normal');d.setFontSize(t);d.setTextColor(g)};
+ const cabe=h=>{if(y+h>260){d.addPage();y=20}};
+ const h2=(t,h=14)=>{cabe(h);y+=3;fuente(11,1);d.text(t,L,y);d.setDrawColor(0);d.setLineWidth(.3);d.line(L,y+1.6,R,y+1.6);y+=7};
+ const pares=l=>{const w=An/2;for(let i=0;i<l.length;i+=2){const f=l.slice(i,i+2).map(([a,b])=>{fuente(9,0);const t=d.splitTextToSize(a,40);fuente(9,1);return[t,d.splitTextToSize(String(b),w-46)]}),h=Math.max(...f.flatMap(z=>[z[0].length,z[1].length]))*4+1.6;cabe(h);f.forEach(([a,b],j)=>{fuente(9,0,90);d.text(a,L+j*w,y);fuente(9,1);d.text(b,L+j*w+43,y)});y+=h}};
+ const celdas=(l,h,t)=>{const w=An/l.length;d.setDrawColor(120);d.setLineWidth(.2);l.forEach(([a,b],i)=>{d.rect(L+i*w,y,w,h);fuente(7.5,0,80);d.text(a,L+i*w+2,y+4);fuente(t,1);d.text(d.splitTextToSize(String(b),w-4)[0],L+i*w+2,y+h-2.6)});y+=h};
+ /* ---- Página 1: resumen que se entiende solo ---- */
+ let X=L;if(esc){const h=17,w=h*esc.r;d.addImage(esc.d,esc.f,L,y-4,w,h,'esc','FAST');X=L+w+5}
+ fuente(12,1);d.text('Municipio de Puerto Tejada',X,y+1.5);fuente(10,0,60);d.text('Secretaría de Gestión del Riesgo',X,y+6.5);
+ fuente(11,1);d.text(id,R,y+1.5,{align:'right'});fuente(9,0,60);d.text(s.fecha.toLocaleString('es-CO',{dateStyle:'long',timeStyle:'short'}),R,y+6.5,{align:'right'});
+ y+=17;d.setFillColor(60);d.rect(L,y-2.5,An,6,'F');fuente(8.5,1,255);d.text('DOCUMENTO DEMOSTRATIVO. SIN VALIDEZ OFICIAL. NO FUE EMITIDO POR LA ALCALDÍA.',L+An/2,y+1.6,{align:'center'});y+=10;
+ fuente(14,1);d.text('Reporte de consulta predial',L,y);fuente(9,0,90);d.text('Número predial',R-68,y,{align:'right'});fuente(10.5,1);d.text(s.cod,R,y,{align:'right'});y+=3.5;
+ celdas([['Radicado',t.radicado||'Sin diligenciar'],['Tipo de permiso',t.permiso||'Sin diligenciar'],['Funcionario que consulta',t.funcionario||'Sin diligenciar']],10.5,9);
+ celdas([['Área del predio',m2(s.area)],['Área afectada (alta o media)',m2(s.afe)],['Porcentaje afectado',pct(s.pAfe)],['Sin amenaza alta o media',m2(s.area-s.afe)]],12,11);y+=5;
+ fuente(9.5,0);const g=d.splitTextToSize(guia(s),An-8);d.setFillColor(238);d.rect(L,y-1,An,8.5+g.length*4.2,'F');fuente(11,1);d.text(titulo(s),L+4,y+4);fuente(9.5,0);d.text(g,L+4,y+8.8);y+=10.5+g.length*4.2;
+ // Lo que va debajo del mapa se mide antes, para que el mapa tome el espacio que sobra
+ fuente(8.5,0);const nota=[['Precisión del límite',textoBorde(s)],['Río más cercano',textoRio(s)+(s.rio?'. Distancia al eje del cauce; la ronda hídrica la define la CRC.':'')],['Lo que falta',FALTA]].map(([a,b])=>[a,d.splitTextToSize(b,An-40)]);
+ const alto=6.5+s.am.length*5.6+3+nota.reduce((n,z)=>n+z[1].length*3.8+1.6,0)+11+31,mh=Math.max(40,Math.min(110,262-y-alto-5));
+ try{const im=await captura(s,1500,Math.round(1500*mh/An));d.addImage(im.dataUrl,'JPEG',L,y,An,mh);d.setDrawColor(120);d.rect(L,y,An,mh);fuente(7.5,0,90);d.text(`Línea gruesa: predio. Discontinua: colindantes, con su número de terreno. Capa: amenaza por ${s.am.find(a=>a.id===s.activa).nombre.toLowerCase()} (rojo alta, amarillo media, verde baja).`,L,y+mh+3.3)}catch(e){console.warn('Sin captura',e)}
+ y+=mh+9;
+ const cols=[L+1,L+62,L+92,L+122,L+152];d.setFillColor(225);d.rect(L,y-4,An,5.8,'F');fuente(8.5,1);['Amenaza (CRC), % del predio','Alta','Media','Baja','Sin información'].forEach((t,i)=>d.text(t,cols[i],y));y+=5.8;
+ for(const a of s.am){fuente(9,1);d.text(a.nombre,cols[0],y);if(a.error){fuente(9,0);d.text('La capa no respondió',cols[1],y)}else[1,2,3,0].forEach((n,i)=>{fuente(9,a.pct[n]>0);d.text(a.pct[n]?pct(a.pct[n]):'0 %',cols[i+1],y)});d.setDrawColor(200);d.line(L,y+1.6,R,y+1.6);y+=5.6}
+ y+=2;for(const [a,b] of nota){fuente(8.5,1);d.text(a,L,y);fuente(8.5,0);d.text(b,L+40,y);y+=b.length*3.8+1.6}
+ y+=2;fuente(9,1);d.text('Conclusión',L,y+2.6);let bx=L+22;d.setDrawColor(0);d.setLineWidth(.3);
+ for(const c of CFG.conceptos){d.rect(bx,y,3.4,3.4);if(t.concepto===c){d.setLineWidth(.6);d.line(bx+.6,y+.6,bx+2.8,y+2.8);d.line(bx+2.8,y+.6,bx+.6,y+2.8);d.setLineWidth(.3)}fuente(8.5,t.concepto===c);d.text(c,bx+4.8,y+2.7);bx+=d.getTextWidth(c)+10}
+ y+=8;
+ if(reg.guardado){const q=qrcode(0,'M');q.addData(enlaceQR(reg.token));q.make();const n=q.getModuleCount(),k=25/n;d.setFillColor(0);for(let a=0;a<n;a++)for(let b=0;b<n;b++)if(q.isDark(a,b))d.rect(L+b*k,y+a*k,k+.02,k+.02,'F');
+  fuente(8.5,1);d.text('Verifique este reporte',L+29,y+9);fuente(8,0,70);d.text(['Escanee el código y compare','los datos con este documento.'],L+29,y+13.5)}
+ else{fuente(8.5,1);d.text('Reporte sin registro, no verificable',L,y+9);fuente(8,0,70);d.text('El servicio de registro no respondió. Genérelo de nuevo.',L,y+13.5)}
+ const fx=R-42;d.setDrawColor(30);d.setLineWidth(.45);d.lines([[2,-12,8,-13,5,-3],[-3,7,-7,7,-3,4],[6,-2,6,-7,9,-6],[3,2,-3,6,3,5],[5,-1,5,-11,10,-10],[4,1,-6,11,1,9],[7,-1,9,-6,15,-5]],fx-20,y+12);
+ d.setLineWidth(.3);d.line(fx-36,y+14,fx+36,y+14);fuente(9.5,1);d.text(CFG.firma.nombre,fx,y+18,{align:'center'});fuente(8.5,0);d.text(CFG.firma.cargo,fx,y+21.8,{align:'center'});fuente(7.5,0,90);d.text('Nombre y firma ficticios, solo como ejemplo',fx,y+25.2,{align:'center'});
+ /* ---- Anexo técnico ---- */
+ d.addPage();y=18;fuente(13,1);d.text('Anexo técnico',L,y);y+=5;
+ h2('Área por nivel de amenaza',44);
+ {const c=[L,L+52,L+84,L+116,L+150];d.setFillColor(225);d.rect(L,y-4.5,An,6.4,'F');fuente(9,1);['Amenaza (CRC)','Alta','Media','Baja','Sin información'].forEach((t,i)=>d.text(t,c[i]+1,y));y+=6.4;
+ for(const a of s.am){fuente(9,1);d.text(a.nombre,c[0]+1,y);if(!a.error)[1,2,3,0].forEach((n,i)=>{fuente(9,0);d.text(a.pct[n]?m2(a.pct[n]*s.area/100):'0 m²',c[i+1]+1,y)});d.setDrawColor(200);d.line(L,y+1.8,R,y+1.8);y+=6}}
+ y+=1;const w=(An-8)/3,h=w*440/600;s.am.forEach((a,i)=>{const X=L+i*(w+4);if(a.error)return;d.addImage(croquis(s,a),'JPEG',X,y,w,h);d.setDrawColor(120);d.rect(X,y,w,h);fuente(8.5,1);d.text(a.nombre,X,y+h+4)});y+=h+9;
+ [1,2,3,0].forEach((n,i)=>{const X=L+i*34;d.setFillColor(...NIV[n].c);d.setDrawColor(120);d.rect(X,y-2.8,4,3.4,'FD');fuente(8,0);d.text(NIV[n].n,X+5.5,y)});y+=5;
+ h2('Condiciones del predio',30);pares([['Centro (WGS84)',`${num(s.cen.latitude,6)}, ${num(s.cen.longitude,6)}`],...datosPredio(s)]);
+ h2('Antecedentes y contexto',30);pares(antecedentes(s));
+ h2('Predios colindantes (solo referencia)',24);
+ if(!s.col?.length){fuente(9,0);d.text(s.col?'No hay predios que compartan lindero.':'El servicio no respondió.',L,y);y+=6}
+ else{const c=[L+1,L+32,L+102,L+124,R-1],cab=()=>{d.setFillColor(225);d.rect(L,y-4.2,An,6,'F');fuente(8.5,1);['Lado','Número predial','Terreno','Tipo'].forEach((t,i)=>d.text(t,c[i],y));d.text('Área (m²)',c[4],y,{align:'right'});y+=5.8};cab();
+  for(const v of s.col.slice(0,CFG.maxColindantes)){if(y+5>260){d.addPage();y=20;cab()}fuente(8.5,0);[v.lado,v.cod,v.ter,v.tipo].forEach((t,i)=>d.text(t,c[i],y));d.text(num(v.area),c[4],y,{align:'right'});y+=4.8}
+  if(s.col.length>CFG.maxColindantes){fuente(8,0,90);d.text(`Se muestran ${CFG.maxColindantes} de ${s.col.length}.`,L,y);y+=4}y+=1}
+ h2('Método, fuentes y alcance',50);
+ for(const t of [`Porcentaje: área de cada nivel dentro del predio, dividida por el área del predio. Se muestra sin decimales porque la escala de la fuente no los respalda. El área afectada une las zonas altas y medias de las tres amenazas sin contar dos veces lo que se cruza. Se descartan zonas menores al ${num(CFG.ruido,1)} % del predio. El área sale del catastro público y puede diferir de la escritura.`,
+  `Predio en borde: hay una zona de nivel mayor a ${CFG.margen} m o menos. Es un margen de trabajo, no oficial, porque la CRC no publica la precisión de la capa.`,
+  'Río: distancia al eje dibujado en OpenStreetMap, no a la orilla ni a la ronda hídrica.',
+  'Colindantes: predios del catastro a 1 m o menos. No incluye los que están al otro lado de una vía ni define linderos legales.',
+  'Fuentes: CRC (amenaza, eventos, acuífero), IGAC (catastro público, corte 31/08/2026), IDEAM (manchas de inundación), SGC (amenaza sísmica), DANE 2018 (estrato), TCNCC 2017 (índices municipales), ríos © colaboradores de OpenStreetMap (ODbL).'+(esc?' Escudo: Trioxk, Wikimedia Commons, CC BY 4.0.':''),
+  'La zonificación de la CRC es de escala rural. Este reporte es un ejemplo: no es un concepto técnico, no otorga ni niega permisos y no reemplaza un estudio de detalle.']){fuente(8.5,0,40);const z=d.splitTextToSize(t,An);cabe(z.length*3.9+2);d.text(z,L,y);y+=z.length*3.9+2}
+ // Marca de agua y pie en todas las páginas
+ const N=d.getNumberOfPages();
+ for(let i=1;i<=N;i++){d.setPage(i);d.saveGraphicsState();
+  if(esc){d.setGState(new d.GState({opacity:.08}));const h=150,w=h*esc.r;d.addImage(esc.d,esc.f,108-w/2,140-h/2,w,h,'esc','FAST')}
+  d.setGState(new d.GState({opacity:.14}));fuente(58,1,90);d.text('DEMOSTRATIVO',50,215,{angle:52});d.restoreGraphicsState();
+  fuente(8,0,110);d.text(`${id}. Documento demostrativo, sin validez oficial`,L,272);d.text(`Página ${i} de ${N}`,R,272,{align:'right'})}
+ return{d,nombre:`Demo_consulta_${s.cod}.pdf`,reg};
+}
+$('#f_per').innerHTML='<option value="">Sin diligenciar</option>'+CFG.permisos.map(p=>`<option>${p}</option>`).join('');
+$('#f_con').innerHTML+=[['','Sin definir'],...CFG.conceptos.map(c=>[c,c])].map(([v,t],i)=>`<label><input type="radio" name="con" value="${v}"${i?'':' checked'}>${t}</label>`).join('');
+$('#pdf').onclick=()=>{if(sel){$('#f_rad').value='';document.querySelector('[name=con][value=""]').checked=true;$('#dlg').showModal()}};
+$('#dlg form').onsubmit=e=>{if(e.submitter?.value==='si')generar({radicado:$('#f_rad').value.trim(),permiso:$('#f_per').value,funcionario:$('#f_fun').value.trim(),concepto:document.querySelector('[name=con]:checked').value})};
+async function generar(datos){
+ if(!sel)return;const b=$('#pdf'),t=b.querySelector('span'),dentro=window.self!==window.top;
+ // Dentro de Experience Builder el iframe puede bloquear descargas: se abre una pestaña desde el mismo clic
+ const w=dentro?window.open('','_blank'):null;if(w)w.document.write('<p style="font-family:sans-serif">Generando el reporte.</p>');
+ b.disabled=true;t.textContent='Generando reporte';
+ try{const{d,nombre}=await armarPDF(sel,datos);if(w)w.location.href=URL.createObjectURL(d.output('blob'));else d.save(nombre);t.textContent='Generar reporte'}
+ catch(e){console.error(e);w?.close();t.textContent='No se generó. Reintentar'}
+ b.disabled=false;
+}
+window.__visor={porCodigo,armarPDF,get sel(){return sel},get view(){return view},enVentana,cruzar};
+inicio();
+const tk=new URLSearchParams(location.search).get('reporte');
+if(tk&&/^[0-9a-f-]{36}$/.test(tk))verificar(tk);
+iniciar().catch(e=>{console.error(e);$('#carga').innerHTML='<span>No se pudo cargar el mapa. Recargue la página.</span>'});
+});
+</script>
+</body>
+</html>
